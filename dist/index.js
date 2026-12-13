@@ -64,6 +64,16 @@ function truncateBody(body) {
     }
     return body;
 }
+function warnIfTypeNotApplied(issue, expectedType) {
+    var _a;
+    if (!expectedType)
+        return;
+    // GitHub silently drops the type when the token lacks push access.
+    const actualType = (_a = issue.type) === null || _a === void 0 ? void 0 : _a.name;
+    if ((actualType === null || actualType === void 0 ? void 0 : actualType.toLowerCase()) !== expectedType.toLowerCase()) {
+        core.warning(`Issue type '${expectedType}' was not applied. The token needs push access to the repository to set the issue type.`);
+    }
+}
 function run() {
     return __awaiter(this, void 0, void 0, function* () {
         try {
@@ -74,7 +84,8 @@ function run() {
                 title: core.getInput('title'),
                 contentFilepath: core.getInput('content-filepath'),
                 labels: utils.getInputAsArray('labels'),
-                assignees: utils.getInputAsArray('assignees')
+                assignees: utils.getInputAsArray('assignees'),
+                type: core.getInput('type')
             };
             core.debug(`Inputs: ${(0, util_1.inspect)(inputs)}`);
             const [owner, repo] = inputs.repository.split('/');
@@ -90,14 +101,16 @@ function run() {
                 const issueNumber = yield (() => __awaiter(this, void 0, void 0, function* () {
                     if (inputs.issueNumber) {
                         // Update an existing issue
-                        yield octokit.rest.issues.update({
+                        const { data: issue } = yield octokit.rest.issues.update({
                             owner: owner,
                             repo: repo,
                             issue_number: inputs.issueNumber,
                             title: inputs.title,
-                            body: fileContent
+                            body: fileContent,
+                            type: inputs.type || undefined
                         });
                         core.info(`Updated issue #${inputs.issueNumber}`);
+                        warnIfTypeNotApplied(issue, inputs.type);
                         return inputs.issueNumber;
                     }
                     else {
@@ -106,9 +119,11 @@ function run() {
                             owner: owner,
                             repo: repo,
                             title: inputs.title,
-                            body: fileContent
+                            body: fileContent,
+                            type: inputs.type || undefined
                         });
                         core.info(`Created issue #${issue.number}`);
+                        warnIfTypeNotApplied(issue, inputs.type);
                         return issue.number;
                     }
                 }))();
